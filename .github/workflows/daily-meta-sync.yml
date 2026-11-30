@@ -8,12 +8,11 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Run at 06:00 Kyiv time
+      - name: Trigger Meta sync
+        shell: bash
         env:
           API_URL: ${{ secrets.SPECTRE_API_URL }}
           ADMIN_KEY: ${{ secrets.SPECTRE_ADMIN_API_KEY }}
-      - name: Trigger Meta sync
-        shell: bash
         run: |
           hour="$(TZ=Europe/Kyiv date +%H)"
           if [ "$hour" != "06" ]; then
