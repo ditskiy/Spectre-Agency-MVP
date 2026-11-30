@@ -1,3 +1,18 @@
+envVarGroups:
+  - name: spectre-agency-shared
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: spectre-agency-db
+          property: connectionString
+      - key: META_APP_ID
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_GRAPH_VERSION
+        value: v27.0
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
 services:
   - type: web
     name: spectre-agency-api
@@ -9,29 +24,18 @@ services:
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
-      - key: DATABASE_URL
-        fromDatabase:
-          name: spectre-agency-db
-          property: connectionString
+      - fromGroup: spectre-agency-shared
       - key: APP_ORIGIN
         value: https://spectre-agency-ditskiy.vercel.app
       - key: META_REDIRECT_URI
         value: https://spectre-agency-api.onrender.com/api/meta/callback
-      - key: META_GRAPH_VERSION
-        value: v27.0
       - key: META_SCOPES
         value: ads_read
       - key: SESSION_SECRET
         generateValue: true
-      - key: TOKEN_ENCRYPTION_KEY
-        generateValue: true
       - key: ADMIN_API_KEY
         generateValue: true
       - key: ADMIN_PASSWORD
-        sync: false
-      - key: META_APP_ID
-        sync: false
-      - key: META_APP_SECRET
         sync: false
   - type: cron
     name: spectre-agency-daily-sync
@@ -42,15 +46,4 @@ services:
     buildCommand: npm install
     startCommand: npm run sync:meta
     envVars:
-      - key: DATABASE_URL
-        fromDatabase:
-          name: spectre-agency-db
-          property: connectionString
-      - key: META_APP_ID
-        sync: false
-      - key: META_APP_SECRET
-        sync: false
-      - key: META_GRAPH_VERSION
-        value: v27.0
-      - key: TOKEN_ENCRYPTION_KEY
-        sync: false
+      - fromGroup: spectre-agency-shared
