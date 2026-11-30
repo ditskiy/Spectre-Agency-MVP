@@ -10,6 +10,8 @@ Agency reporting workspace MVP for Meta Ads reporting.
 - Client-link management interface (demo only).
 - Responsive layout and performance trend visualization.
 - GitHub Actions build workflow.
+- Express API service with Meta OAuth endpoints, encrypted token storage helpers, account discovery and sync runner.
+- PostgreSQL schema and migration runner.
 
 ## Run locally
 ```bash
@@ -18,9 +20,9 @@ npm run dev
 ```
 
 ## Important status
-This repository currently contains a **front-end prototype with illustrative demo data**. It is not yet a production reporting service:
-- Meta Marketing API OAuth is not connected.
-- No database or server-side persistence exists yet.
+The current deployment is an **early-stage prototype**. The API service is deployed, but the product is not yet production-ready:
+- Meta Marketing API OAuth is not connected and the database is not yet wired into the running service.
+- Project records and client links are still demo-only.
 - Client report links are demo placeholders and are not access-controlled. Do not share them with clients.
 - Date filters and charts are currently presentation-level demo UI, not backed by queried historical data.
 
@@ -30,6 +32,9 @@ A Meta Developer App must be created and configured by the account owner. The fo
 - `META_APP_SECRET`
 - `META_REDIRECT_URI`
 - `DATABASE_URL`
+- `TOKEN_ENCRYPTION_KEY` (64 hex characters)
+- `ADMIN_API_KEY`
+- `APP_ORIGIN`
 - `SESSION_SECRET`
 
 The Meta account owner must complete OAuth consent for the relevant ad accounts. The app should request read-only permissions such as `ads_read`, subject to Meta App Review and account eligibility.
