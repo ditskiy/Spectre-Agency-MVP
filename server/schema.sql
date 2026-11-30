@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS meta_daily_insights (
   action_values JSONB NOT NULL DEFAULT '[]'::jsonb,
   raw JSONB NOT NULL DEFAULT '{}'::jsonb,
   synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE(ad_account_id, date_start, campaign_id)
+  UNIQUE NULLS NOT DISTINCT(ad_account_id, date_start, campaign_id)
 );
 CREATE INDEX IF NOT EXISTS idx_meta_insights_date ON meta_daily_insights(date_start);
 CREATE INDEX IF NOT EXISTS idx_meta_insights_account_date ON meta_daily_insights(ad_account_id, date_start);
@@ -70,4 +70,10 @@ CREATE TABLE IF NOT EXISTS client_share_links (
   token_hash TEXT NOT NULL UNIQUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   revoked_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS meta_oauth_states (
+  state TEXT PRIMARY KEY,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
