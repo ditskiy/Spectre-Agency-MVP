@@ -15,7 +15,7 @@ try {
     WHERE a.is_active=true`);
   for (const account of accounts.rows) {
     const token = decryptSecret(account.access_token_encrypted);
-    const rows = await fetchAll(`act_${account.ad_account_id}/insights`,token,{
+    const rows = await fetchAll(`act_${String(account.ad_account_id).replace(/^act_/, '')}/insights`,token,{
       level:'campaign',
       time_increment:1,
       time_range:JSON.stringify({since:date(since),until:date(until)}),
