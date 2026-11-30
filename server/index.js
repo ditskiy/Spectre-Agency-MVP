@@ -22,7 +22,6 @@ app.use((req,res,next) => {
   next();
 });
 app.get('/', (_req,res) => res.json({ service:'Spectre Agency API', status:'online', docs:'/api/health' }));
-const pendingStates = new Map();
 const graphVersion = process.env.META_GRAPH_VERSION || 'v27.0';
 function safeEqual(a,b) {
   const left=Buffer.from(String(a)); const right=Buffer.from(String(b));
@@ -63,10 +62,11 @@ const adminOnly = (req, res, next) => {
 const required = ['META_APP_ID','META_APP_SECRET','META_REDIRECT_URI','TOKEN_ENCRYPTION_KEY','DATABASE_URL','ADMIN_API_KEY'];
 function configReady() { return required.every(k => Boolean(process.env[k])); }
 app.get('/api/health', (_req,res) => res.json({ ok:true, service:'spectre-agency-api', metaConfigured:configReady() }));
-app.post('/api/meta/connect', adminOnly, (_req,res) => {
+app.post('/api/meta/connect', adminOnly, async (_req,res) => {
   if (!configReady()) return res.status(503).json({ error:'Meta integration environment is incomplete' });
   const state = crypto.randomBytes(32).toString('hex');
-  query('DELETE FROM meta_oauth_states WHERE expires_at < NOW()').then(()=>query('INSERT INTO meta_oauth_states(state,expires_at) VALUES($1,NOW()+INTERVAL \'10 minutes\')',[state])).catch(e=>console.error('OAuth state store failed:',e.message));
+  await query('DELETE FROM meta_oauth_states WHERE expires_at < NOW()');
+  await query('INSERT INTO meta_oauth_states(state,expires_at) VALUES($1,NOW()+INTERVAL \'10 minutes\')',[state]);
   const url = new URL(`https://www.facebook.com/${graphVersion}/dialog/oauth`);
   url.searchParams.set('client_id', process.env.META_APP_ID);
   url.searchParams.set('redirect_uri', process.env.META_REDIRECT_URI);
@@ -78,6 +78,7 @@ app.post('/api/meta/connect', adminOnly, (_req,res) => {
 app.get('/api/meta/callback', async (req,res) => {
   try {
     const { code, state, error } = req.query;
+    if (!code || !state) return res.status(400).send('Missing authorization code or state.');
     if (error) return res.status(400).send('Meta authorization was cancelled or denied.');
     const validState = await query('DELETE FROM meta_oauth_states WHERE state=$1 AND expires_at>NOW() RETURNING state',[String(state)]);
     if (!validState.rowCount) return res.status(400).send('Authorization state is invalid or expired. Return to Spectre and try again.');
