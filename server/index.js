@@ -10,6 +10,7 @@ const app = express();
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(express.json({ limit: '100kb' }));
 const pendingStates = new Map();
+const graphVersion = process.env.META_GRAPH_VERSION || 'v27.0';
 const adminOnly = (req, res, next) => {
   const expected = process.env.ADMIN_API_KEY;
   if (!expected) return res.status(503).json({ error: 'Admin API is not configured' });
@@ -23,7 +24,7 @@ app.post('/api/meta/connect', adminOnly, (_req,res) => {
   if (!configReady()) return res.status(503).json({ error:'Meta integration environment is incomplete' });
   const state = crypto.randomBytes(32).toString('hex');
   pendingStates.set(state, Date.now() + 10 * 60 * 1000);
-  const url = new URL('https://www.facebook.com/v27.0/dialog/oauth');
+  const url = new URL(`https://www.facebook.com/${graphVersion}/dialog/oauth`);
   url.searchParams.set('client_id', process.env.META_APP_ID);
   url.searchParams.set('redirect_uri', process.env.META_REDIRECT_URI);
   url.searchParams.set('state', state);
@@ -38,7 +39,7 @@ app.get('/api/meta/callback', async (req,res) => {
     const expires = pendingStates.get(String(state));
     pendingStates.delete(String(state));
     if (!expires || expires < Date.now()) return res.status(400).send('Authorization state is invalid or expired. Return to Spectre and try again.');
-    const tokenUrl = new URL('https://graph.facebook.com/v27.0/oauth/access_token');
+    const tokenUrl = new URL(`https://graph.facebook.com/${graphVersion}/oauth/access_token`);
     tokenUrl.searchParams.set('client_id', process.env.META_APP_ID);
     tokenUrl.searchParams.set('client_secret', process.env.META_APP_SECRET);
     tokenUrl.searchParams.set('redirect_uri', process.env.META_REDIRECT_URI);
@@ -60,7 +61,7 @@ app.get('/api/meta/callback', async (req,res) => {
         `INSERT INTO meta_ad_accounts(connection_id,ad_account_id,account_name,currency,timezone_name,is_active)
          VALUES($1,$2,$3,$4,$5,$6)
          ON CONFLICT(ad_account_id) DO UPDATE SET connection_id=EXCLUDED.connection_id,account_name=EXCLUDED.account_name,currency=EXCLUDED.currency,timezone_name=EXCLUDED.timezone_name,is_active=EXCLUDED.is_active`,
-        [saved.rows[0].id,account.id,account.name || account.account_id,account.currency,account.timezone_name,Number(account.account_status) === 1]
+        [saved.rows[0].id,String(account.account_id || account.id).replace(/^act_/,'') ,account.name || account.account_id,account.currency,account.timezone_name,Number(account.account_status) === 1]
       );
     }
     const origin = process.env.APP_ORIGIN || '/';
