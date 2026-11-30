@@ -1,10 +1,6 @@
 envVarGroups:
   - name: spectre-agency-shared
     envVars:
-      - key: DATABASE_URL
-        fromDatabase:
-          name: spectre-agency-db
-          property: connectionString
       - key: META_APP_ID
         sync: false
       - key: META_APP_SECRET
@@ -25,6 +21,10 @@ services:
     autoDeploy: true
     envVars:
       - fromGroup: spectre-agency-shared
+      - key: DATABASE_URL
+        fromDatabase:
+          name: spectre-agency-db
+          property: connectionString
       - key: APP_ORIGIN
         value: https://spectre-agency-ditskiy.vercel.app
       - key: META_REDIRECT_URI
@@ -37,13 +37,10 @@ services:
         generateValue: true
       - key: ADMIN_PASSWORD
         sync: false
-  - type: cron
-    name: spectre-agency-daily-sync
-    runtime: node
+databases:
+  - name: spectre-agency-db
     plan: free
     region: frankfurt
-    schedule: "0 4 * * *"
-    buildCommand: npm install
-    startCommand: npm run sync:meta
-    envVars:
-      - fromGroup: spectre-agency-shared
+    postgresMajorVersion: "18"
+    databaseName: spectre_agency_db
+    user: spectre_agency_db_user
