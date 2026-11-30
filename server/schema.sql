@@ -45,3 +45,29 @@ CREATE TABLE IF NOT EXISTS sync_runs (
   rows_upserted INTEGER NOT NULL DEFAULT 0,
   error_message TEXT
 );
+
+CREATE TABLE IF NOT EXISTS projects (
+  id BIGSERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  client_name TEXT NOT NULL,
+  project_type TEXT NOT NULL CHECK (project_type IN ('E-commerce','Lead Generation')),
+  status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active','Paused')),
+  currency TEXT NOT NULL DEFAULT 'USD',
+  target_roas NUMERIC(10,3),
+  monthly_budget NUMERIC(18,2),
+  timezone_name TEXT NOT NULL DEFAULT 'Europe/Kyiv',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS project_ad_accounts (
+  project_id BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  ad_account_id TEXT NOT NULL REFERENCES meta_ad_accounts(ad_account_id) ON DELETE CASCADE,
+  PRIMARY KEY(project_id, ad_account_id)
+);
+CREATE TABLE IF NOT EXISTS client_share_links (
+  id BIGSERIAL PRIMARY KEY,
+  project_id BIGINT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  revoked_at TIMESTAMPTZ
+);
