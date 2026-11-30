@@ -72,6 +72,70 @@ app.get('/api/meta/callback', async (req,res) => {
     res.status(500).send('Meta connection failed. Check server logs and Meta app configuration.');
   }
 });
+
+// Project administration. Share tokens are shown once; only SHA-256 hashes are stored.
+const publicProject = row => ({
+  id: row.id, name: row.name, clientName: row.client_name, type: row.project_type,
+  status: row.status, currency: row.currency, targetRoas: row.target_roas,
+  monthlyBudget: row.monthly_budget, timezone: row.timezone_name, createdAt: row.created_at
+});
+app.get('/api/projects', adminOnly, async (_req,res) => {
+  const result = await query('SELECT * FROM projects ORDER BY created_at DESC');
+  res.json({ projects: result.rows.map(publicProject) });
+});
+app.post('/api/projects', adminOnly, async (req,res) => {
+  const { name, clientName, type, targetRoas, monthlyBudget, currency='USD', timezone='Europe/Kyiv' } = req.body || {};
+  if (typeof name !== 'string' || !name.trim() || !['E-commerce','Lead Generation'].includes(type)) {
+    return res.status(400).json({ error:'Project name and valid project type are required' });
+  }
+  if (type === 'E-commerce' && (!Number.isFinite(Number(targetRoas)) || Number(targetRoas) < 0)) return res.status(400).json({error:'Valid target ROAS is required'});
+  if (type === 'Lead Generation' && (!Number.isFinite(Number(monthlyBudget)) || Number(monthlyBudget) < 0)) return res.status(400).json({error:'Valid monthly budget is required'});
+  const result = await query(
+    `INSERT INTO projects(name,client_name,project_type,target_roas,monthly_budget,currency,timezone_name)
+     VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+    [name.trim(),String(clientName || name).trim(),type,type==='E-commerce'?Number(targetRoas):null,type==='Lead Generation'?Number(monthlyBudget):null,String(currency),String(timezone)]
+  );
+  res.status(201).json({ project:publicProject(result.rows[0]) });
+});
+app.patch('/api/projects/:id', adminOnly, async (req,res) => {
+  const { status, targetRoas, monthlyBudget, name, clientName } = req.body || {};
+  if (status && !['Active','Paused'].includes(status)) return res.status(400).json({error:'Invalid status'});
+  const result = await query(
+    `UPDATE projects SET
+      name=COALESCE($2,name), client_name=COALESCE($3,client_name), status=COALESCE($4,status),
+      target_roas=CASE WHEN project_type='E-commerce' AND $5::numeric IS NOT NULL THEN $5 ELSE target_roas END,
+      monthly_budget=CASE WHEN project_type='Lead Generation' AND $6::numeric IS NOT NULL THEN $6 ELSE monthly_budget END,
+      updated_at=NOW()
+     WHERE id=$1 RETURNING *`,
+    [req.params.id,name ?? null,clientName ?? null,status ?? null,targetRoas ?? null,monthlyBudget ?? null]
+  );
+  if (!result.rowCount) return res.status(404).json({error:'Project not found'});
+  res.json({project:publicProject(result.rows[0])});
+});
+app.post('/api/projects/:id/share-link', adminOnly, async (req,res) => {
+  const project = await query('SELECT id FROM projects WHERE id=$1',[req.params.id]);
+  if (!project.rowCount) return res.status(404).json({error:'Project not found'});
+  const token = crypto.randomBytes(32).toString('base64url');
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  await query('UPDATE client_share_links SET revoked_at=NOW() WHERE project_id=$1 AND revoked_at IS NULL',[req.params.id]);
+  await query('INSERT INTO client_share_links(project_id,token_hash) VALUES($1,$2)',[req.params.id,tokenHash]);
+  res.status(201).json({token, url:`${process.env.APP_ORIGIN || ''}/report/${token}`});
+});
+app.post('/api/projects/:id/share-link/revoke', adminOnly, async (req,res) => {
+  await query('UPDATE client_share_links SET revoked_at=NOW() WHERE project_id=$1 AND revoked_at IS NULL',[req.params.id]);
+  res.json({revoked:true});
+});
+app.get('/api/client/report/:token', async (req,res) => {
+  const tokenHash = crypto.createHash('sha256').update(String(req.params.token)).digest('hex');
+  const result = await query(
+    `SELECT p.* FROM client_share_links l JOIN projects p ON p.id=l.project_id
+     WHERE l.token_hash=$1 AND l.revoked_at IS NULL AND p.status='Active' LIMIT 1`,
+    [tokenHash]
+  );
+  if (!result.rowCount) return res.status(404).json({error:'Report link is invalid or revoked'});
+  res.set('Cache-Control','no-store');
+  res.json({project:publicProject(result.rows[0])});
+});
 app.get('/api/meta/accounts', adminOnly, async (_req,res) => {
   const result = await query(`SELECT ad_account_id,account_name,currency,timezone_name,is_active FROM meta_ad_accounts ORDER BY account_name`);
   res.json({ accounts:result.rows });
