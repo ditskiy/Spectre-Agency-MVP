@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import helmet from 'helmet';
 import crypto from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { query, pool } from './db.js';
 import { encryptSecret } from './security.js';
 import { fetchAll, getLongLivedToken, metaGet } from './meta.js';
@@ -193,5 +194,8 @@ app.post('/api/meta/sync', adminOnly, async (_req,res) => {
   res.status(202).json({ accepted:true, message:'Run npm run sync:meta on the worker to execute a sync.' });
 });
 const port = Number(process.env.PORT || 8080);
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required; refusing to start without persistent storage');
+await pool.query(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'));
+console.log('Spectre database schema is ready.');
 app.listen(port, () => console.log(`Spectre API listening on ${port}`));
 process.on('SIGTERM', async()=>{ await pool.end(); process.exit(0); });
