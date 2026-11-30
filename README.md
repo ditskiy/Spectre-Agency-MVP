@@ -1,27 +1,50 @@
-# Spectre Agency MVP
+# Spectre Agency
 
-Agency reporting workspace prototype built with React, TypeScript, Vite and Recharts.
+Agency reporting workspace MVP for Meta Ads reporting.
 
-## Included
-- Agency overview with spend, purchases, revenue and ROAS KPIs.
+## Current implementation
+- React + TypeScript + Vite dashboard.
+- Portfolio overview with spend, purchase, revenue and ROAS cards.
 - E-commerce and Lead Generation project types.
-- Project creation and monthly Lead Gen budget settings.
-- Client report-link management UI (demo only).
-- Performance trend chart and responsive layout.
+- Project creation with target ROAS or monthly Lead Gen budget.
+- Client-link management interface (demo only).
+- Responsive layout and performance trend visualization.
+- GitHub Actions build workflow.
 
-## Important
-This is a frontend prototype with illustrative data. Meta Ads is not connected. Client links are not yet protected by a backend and must not be shared with customers.
-
-## Run
+## Run locally
 ```bash
 npm install
 npm run dev
 ```
 
-## Production roadmap
-1. PostgreSQL persistence and admin authentication.
-2. Meta OAuth with least-privilege `ads_read`, encrypted token storage.
-3. Daily insights sync plus rolling 7-day refresh and retry logs.
-4. Revocable opaque client share tokens, stored as hashes.
-5. Client dashboard with date comparison, campaign tables and exports.
-6. Tests, deployment configuration and monitoring.
+## Important status
+This repository currently contains a **front-end prototype with illustrative demo data**. It is not yet a production reporting service:
+- Meta Marketing API OAuth is not connected.
+- No database or server-side persistence exists yet.
+- Client report links are demo placeholders and are not access-controlled. Do not share them with clients.
+- Date filters and charts are currently presentation-level demo UI, not backed by queried historical data.
+
+## Configuration required for live Meta integration
+A Meta Developer App must be created and configured by the account owner. The following secrets will be required in the deployment environment (never commit real values):
+- `META_APP_ID`
+- `META_APP_SECRET`
+- `META_REDIRECT_URI`
+- `DATABASE_URL`
+- `SESSION_SECRET`
+
+The Meta account owner must complete OAuth consent for the relevant ad accounts. The app should request read-only permissions such as `ads_read`, subject to Meta App Review and account eligibility.
+
+## Planned backend milestones
+1. Add server-side authentication and PostgreSQL persistence.
+2. Store client share tokens as hashes; support revocation and regeneration.
+3. Implement Meta OAuth, account selection and encrypted token storage.
+4. Sync daily insights at 06:00 and refresh the rolling last 7 days to accommodate attribution revisions.
+5. Store daily campaign/ad set/ad insights and sync logs.
+6. Add client-scoped report pages, date comparisons and exports.
+7. Add deployment, migrations, tests and monitoring.
+
+## Data and KPI rules
+- E-commerce: spend, purchases, purchase value, ROAS, CPA and average order value.
+- Lead Generation: monthly budget, actual month-to-date spend, remaining budget and utilization.
+- Lead Gen monthly budget is a project setting. It rolls over on the first calendar day in the project's timezone; historical spend remains stored by date.
+- Website funnel events such as ViewContent, AddToCart and InitiateCheckout are not guaranteed by Ads Insights alone; they require suitable Pixel/CAPI or analytics instrumentation.
