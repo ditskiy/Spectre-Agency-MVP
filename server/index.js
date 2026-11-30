@@ -3,6 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import crypto from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import { query, pool } from './db.js';
 import { encryptSecret } from './security.js';
 import { fetchAll, getLongLivedToken, metaGet } from './meta.js';
@@ -190,8 +191,13 @@ app.get('/api/meta/status', adminOnly, async (_req,res) => {
   ]);
   res.json({ connectedAccounts:accounts.rows[0].count,lastSync:runs.rows[0] || null });
 });
-app.post('/api/meta/sync', adminOnly, async (_req,res) => {
-  res.status(202).json({ accepted:true, message:'Run npm run sync:meta on the worker to execute a sync.' });
+let syncChild = null;
+app.post('/api/meta/sync', adminOnly, (_req,res) => {
+  if (syncChild && !syncChild.killed) return res.status(409).json({accepted:false,error:'A Meta sync is already running'});
+  syncChild = spawn(process.execPath,['server/sync.js'],{cwd:process.cwd(),stdio:'inherit'});
+  const startedAt = new Date().toISOString();
+  syncChild.on('exit',(code,signal)=>{ console.log('Meta sync worker exited',{code,signal,startedAt}); syncChild=null; });
+  res.status(202).json({accepted:true,startedAt,message:'Meta sync worker started'});
 });
 const port = Number(process.env.PORT || 8080);
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required; refusing to start without persistent storage');
