@@ -9,13 +9,55 @@ import { fetchAll, getLongLivedToken, metaGet } from './meta.js';
 const app = express();
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(express.json({ limit: '100kb' }));
+app.use((req,res,next) => {
+  const origin = req.headers.origin;
+  if (origin && process.env.APP_ORIGIN && origin === process.env.APP_ORIGIN) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Admin-Key');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 app.get('/', (_req,res) => res.json({ service:'Spectre Agency API', status:'online', docs:'/api/health' }));
 const pendingStates = new Map();
 const graphVersion = process.env.META_GRAPH_VERSION || 'v27.0';
+function safeEqual(a,b) {
+  const left=Buffer.from(String(a)); const right=Buffer.from(String(b));
+  return left.length===right.length && crypto.timingSafeEqual(left,right);
+}
+function sessionSignature(expires) {
+  return crypto.createHmac('sha256', process.env.SESSION_SECRET || '').update(String(expires)).digest('hex');
+}
+function validSession(req) {
+  if (!process.env.SESSION_SECRET) return false;
+  const raw=req.headers.cookie || '';
+  const part=raw.split(';').map(v=>v.trim()).find(v=>v.startsWith('spectre_session='));
+  if (!part) return false;
+  const [expires,signature]=decodeURIComponent(part.slice('spectre_session='.length)).split('.');
+  return Number(expires)>Date.now() && safeEqual(signature || '',sessionSignature(expires));
+}
+app.post('/api/admin/login', (req,res) => {
+  const password=process.env.ADMIN_PASSWORD || '';
+  if (!password || !process.env.SESSION_SECRET) return res.status(503).json({error:'Admin login is not configured'});
+  if (!safeEqual(req.body?.password || '',password)) return res.status(401).json({error:'Invalid credentials'});
+  const expires=Date.now()+12*60*60*1000;
+  const value=expires+'.'+sessionSignature(expires);
+  res.setHeader('Set-Cookie',`spectre_session=${encodeURIComponent(value)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200`);
+  res.json({authenticated:true,expiresAt:new Date(expires).toISOString()});
+});
+app.post('/api/admin/logout',(_req,res)=>{
+  res.setHeader('Set-Cookie','spectre_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0');
+  res.json({loggedOut:true});
+});
+app.get('/api/admin/session',(req,res)=>res.json({authenticated:validSession(req)}));
 const adminOnly = (req, res, next) => {
+  if (validSession(req)) return next();
   const expected = process.env.ADMIN_API_KEY;
   if (!expected) return res.status(503).json({ error: 'Admin API is not configured' });
-  if (req.get('x-admin-key') !== expected) return res.status(401).json({ error: 'Unauthorized' });
+  if (!expected || !safeEqual(req.get('x-admin-key') || '',expected)) return res.status(401).json({ error: 'Unauthorized' });
   next();
 };
 const required = ['META_APP_ID','META_APP_SECRET','META_REDIRECT_URI','TOKEN_ENCRYPTION_KEY','DATABASE_URL','ADMIN_API_KEY'];
@@ -24,7 +66,7 @@ app.get('/api/health', (_req,res) => res.json({ ok:true, service:'spectre-agency
 app.post('/api/meta/connect', adminOnly, (_req,res) => {
   if (!configReady()) return res.status(503).json({ error:'Meta integration environment is incomplete' });
   const state = crypto.randomBytes(32).toString('hex');
-  pendingStates.set(state, Date.now() + 10 * 60 * 1000);
+  query('DELETE FROM meta_oauth_states WHERE expires_at < NOW()').then(()=>query('INSERT INTO meta_oauth_states(state,expires_at) VALUES($1,NOW()+INTERVAL \'10 minutes\')',[state])).catch(e=>console.error('OAuth state store failed:',e.message));
   const url = new URL(`https://www.facebook.com/${graphVersion}/dialog/oauth`);
   url.searchParams.set('client_id', process.env.META_APP_ID);
   url.searchParams.set('redirect_uri', process.env.META_REDIRECT_URI);
@@ -37,9 +79,8 @@ app.get('/api/meta/callback', async (req,res) => {
   try {
     const { code, state, error } = req.query;
     if (error) return res.status(400).send('Meta authorization was cancelled or denied.');
-    const expires = pendingStates.get(String(state));
-    pendingStates.delete(String(state));
-    if (!expires || expires < Date.now()) return res.status(400).send('Authorization state is invalid or expired. Return to Spectre and try again.');
+    const validState = await query('DELETE FROM meta_oauth_states WHERE state=$1 AND expires_at>NOW() RETURNING state',[String(state)]);
+    if (!validState.rowCount) return res.status(400).send('Authorization state is invalid or expired. Return to Spectre and try again.');
     const tokenUrl = new URL(`https://graph.facebook.com/${graphVersion}/oauth/access_token`);
     tokenUrl.searchParams.set('client_id', process.env.META_APP_ID);
     tokenUrl.searchParams.set('client_secret', process.env.META_APP_SECRET);
