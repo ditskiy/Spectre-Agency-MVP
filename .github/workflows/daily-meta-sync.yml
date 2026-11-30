@@ -1,0 +1,31 @@
+name: Daily Spectre Meta sync
+on:
+  schedule:
+    - cron: "0 3 * * *"
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run at 06:00 Kyiv time
+        env:
+          API_URL: ${{ secrets.SPECTRE_API_URL }}
+          ADMIN_KEY: ${{ secrets.SPECTRE_ADMIN_API_KEY }}
+      - name: Trigger Meta sync
+        shell: bash
+        run: |
+          hour="$(TZ=Europe/Kyiv date +%H)"
+          if [ "$hour" != "06" ]; then
+            echo "Not 06:00 in Europe/Kyiv; skipping this UTC schedule."
+            exit 0
+          fi
+          if [ -z "$API_URL" ] || [ -z "$ADMIN_KEY" ]; then
+            echo "Missing SPECTRE_API_URL or SPECTRE_ADMIN_API_KEY repository secrets."
+            exit 1
+          fi
+          curl --fail-with-body --retry 3 --retry-delay 20 --max-time 120 \
+            -X POST "$API_URL/api/meta/sync" \
+            -H "x-admin-key: $ADMIN_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}'
